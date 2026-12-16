@@ -18,21 +18,19 @@ button.print{background:#1a5fb4}
 button.auto{background:#d35400}
 .week{background:#f0f9f0;padding:8px;border-left:4px solid #0b6b3a;margin:6px 0;border-radius:6px}
 #printArea{background:#fff;padding:20px;border-radius:10px}
-.symptom-box{border:2px solid #0b6b3a;border-radius:10px;padding:10px;max-height:230px;overflow-y:auto;background:#f9fff9;margin-top:6px}
-.symptom-box label{background:#fff;border:1px solid #0b6b3a;padding:5px 8px;border-radius:20px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;margin:3px}
-.symptom-box label.checked{background:#0b6b3a;color:#fff}
-.symptom-box input{width:auto;margin-right:4px}
 .suggest{background:#fff3cd;padding:10px;border-left:4px solid #d35400;margin:8px 0;border-radius:6px;cursor:pointer}
 .suggest b{color:#0b6b3a}
 .row2{display:flex;gap:6px}
 .row2>*{flex:1}
-/* SEARCH BOX JESA UPAR WALE BOX HEN */
 .search-wrap{position:relative;margin-top:8px}
 .search-wrap input{padding:10px;border:2px solid #ccc;border-radius:7px;font-size:14px;background:#fff}
-.search-list{position:absolute;top:100%;left:0;right:0;background:#fff;border:2px solid #0b6b3a;border-top:none;border-radius:0 0 8px 8px;max-height:200px;overflow-y:auto;z-index:99;display:none;box-shadow:0 4px 10px #ccc}
-.search-list div{padding:9px 10px;border-bottom:1px solid #eee;cursor:pointer;font-size:14px}
+.search-list{position:absolute;top:100%;left:0;right:0;background:#fff;border:2px solid #0b6b3a;border-top:none;border-radius:0 0 8px 8px;max-height:220px;overflow-y:auto;z-index:99;display:none;box-shadow:0 4px 10px #ccc}
+.search-list div{padding:10px;border-bottom:1px solid #eee;cursor:pointer;font-size:14px}
 .search-list div:hover{background:#eaf5ea}
 .search-list div b{color:#0b6b3a}
+.selected-line{font-size:13px;background:#f0f9f0;border:1px solid #0b6b3a;border-radius:7px;padding:7px;margin-top:6px;display:none}
+.selected-line span{background:#0b6b3a;color:#fff;padding:3px 8px;border-radius:20px;margin:2px;display:inline-block;font-size:12px}
+.selected-line span i{cursor:pointer;margin-left:5px;font-style:normal}
 @media print{ body *{visibility:hidden} #printArea, #printArea *{visibility:visible} #printArea{position:absolute;left:0;top:0;width:100%} }
 </style>
 </head>
@@ -69,12 +67,11 @@ button.auto{background:#d35400}
 <input id="allergy" placeholder="Allergy - Any Medicine / Food Allergy?">
 
 <h4 style="margin-top:10px">Select Disease / Symptoms</h4>
-<!-- SEARCHING BOX - JESA UPAR WALE BOX HEN -->
 <div class="search-wrap">
 <input id="symSearch" placeholder="Search Disease - Type Here..." onkeyup="filterSymptoms()" onfocus="showSearchList()" autocomplete="off">
 <div id="searchList" class="search-list"></div>
 </div>
-<div class="symptom-box" id="symBox"></div>
+<div id="selectedDisplay" class="selected-line"></div>
 <button class="auto" onclick="autoDiagnose()">AUTO DIAGNOSE</button>
 <div id="diagResult"></div>
 </div>
@@ -273,51 +270,31 @@ let base=[
 let saved=JSON.parse(localStorage.getItem('resetDiseases')||'[]');
 let all=base.concat(saved);
 let checkedSet=new Set();
-let symBox=document.getElementById('symBox');
-function renderSymBox(list){
-  symBox.innerHTML='';
-  list.forEach(d=>{
-    let l=document.createElement('label');
-    if(checkedSet.has(d.no)) l.classList.add('checked');
-    l.innerHTML=`<input type="checkbox" ${checkedSet.has(d.no)?'checked':''} onchange="toggleCheck(${d.no},this)"> ${d.no}. ${d.name}`;
-    symBox.appendChild(l);
-  });
+function updateSelectedDisplay(){
+  let el=document.getElementById('selectedDisplay');
+  if(checkedSet.size==0){ el.style.display='none'; el.innerHTML=''; return; }
+  el.style.display='block';
+  el.innerHTML='Selected: '+[...checkedSet].map(no=>{let d=all.find(x=>x.no==no); return `<span>${d.no}. ${d.name} <i onclick="removeSelected(${no})">x</i></span>`;}).join(' ');
 }
-function toggleCheck(no,el){
-  if(el.checked) checkedSet.add(no); else checkedSet.delete(no);
-  el.parentElement.classList.toggle('checked',el.checked);
-}
-renderSymBox(all);
+function removeSelected(no){ checkedSet.delete(no); updateSelectedDisplay(); }
 function filterSymptoms(){
   let q=document.getElementById('symSearch').value.toLowerCase().trim();
   let listEl=document.getElementById('searchList');
-  if(!q){ listEl.style.display='none'; renderSymBox(all); return; }
+  if(!q){ listEl.style.display='none'; return; }
   let f=all.filter(d=>d.name.toLowerCase().includes(q));
-  renderSymBox(f);
-  // List samne - jese upar box me list khulti hai
   if(f.length==0){ listEl.style.display='none'; return; }
   listEl.innerHTML=f.slice(0,20).map(d=>`<div onclick="pickFromSearch(${d.no})"><b>${d.no}.</b> ${d.name}</div>`).join('');
   listEl.style.display='block';
 }
-function showSearchList(){
-  let q=document.getElementById('symSearch').value.toLowerCase().trim();
-  if(!q) return;
-  filterSymptoms();
-}
+function showSearchList(){ filterSymptoms(); }
 function pickFromSearch(no){
   checkedSet.add(no);
   document.getElementById('symSearch').value='';
   document.getElementById('searchList').style.display='none';
-  renderSymBox(all);
-  // scroll to ticked item
-  let d=all.find(x=>x.no==no);
+  updateSelectedDisplay();
   selectDisease(no);
-  // highlight
-  setTimeout(()=>{ let el=[...symBox.querySelectorAll('label')].find(l=>l.textContent.includes(d.name)); if(el) el.scrollIntoView({behavior:'smooth',block:'center'}); },100);
 }
-document.addEventListener('click',function(e){
-  if(!e.target.closest('.search-wrap')) document.getElementById('searchList').style.display='none';
-});
+document.addEventListener('click',function(e){ if(!e.target.closest('.search-wrap')) document.getElementById('searchList').style.display='none'; });
 let keywordMap={"acidity":1,"gas":121,"constipation":2,"diarrhea":34,"headache":24,"migraine":3,"vertigo":25,"cough":9,"sneezing":4,"fever":73,"throat":131,"asthma":13,"joint":5,"back pain":16,"knee":17,"shoulder":20,"itching":58,"acne":11,"hair":12,"insomnia":21,"anxiety":10,"depression":22,"memory":23,"appetite":123,"obesity":53,"diabetes":6,"sugar":6,"bp":7,"palpitation":28,"urination":42,"uti":40,"stone":39,"piles":30,"liver":36,"jaundice":37,"gall":38,"prostate":41,"thyroid":44,"pcos":46,"period":46,"leucorrhea":49,"infertility":47,"weakness":51,"anemia":52,"psoriasis":55,"vitiligo":56,"ringworm":57,"warts":60,"ulcer":62,"tooth":63,"eye":65,"ear":67,"bronchitis":70,"dengue":74,"typhoid":75,"malaria":76,"worms":81,"bed wetting":82,"teething":83,"epilepsy":87,"paralysis":88,"gout":93,"cramps":99,"sexual":101,"nightfall":103,"hydrocele":107,"varicocele":108,"fibroid":109,"cyst":110,"breast":111,"nausea":122,"hiccup":125,"indigestion":126,"dysentery":127,"hoarseness":132,"rhinitis":133,"polyp":134,"tinnitus":135,"glaucoma":136,"cataract":137,"dandruff":140,"baldness":142,"thirst":145,"smoking":147,"alcohol":148,"anger":149,"fear":150,"ocd":151,"grief":153,"jealousy":154,"overthinking":156,"confidence":157,"tonic":159,"immunity":160};
 function autoDiagnose(){
   let text=(document.getElementById('chief').value+" "+document.getElementById('past').value+" "+document.getElementById('family').value+" "+document.getElementById('allergy').value).toLowerCase();
@@ -326,11 +303,7 @@ function autoDiagnose(){
   let fullText=text+" "+checkedNames;
   let extra=[document.getElementById('bowel').value,document.getElementById('urine').value,document.getElementById('menses').value,document.getElementById('sleep').value,document.getElementById('appetite').value].join(" ").toLowerCase();
   fullText+=" "+extra;
-  if(checkedArr.length>0){
-    let firstNo=checkedArr[0]; let d=all.find(x=>x.no==firstNo);
-    document.getElementById('diagResult').innerHTML=`<h4>Selected Disease:</h4><div class="suggest" onclick="selectDisease(${d.no})"><b>${d.no}. ${d.name}</b><br>Week 1: ${d.w1}</div>`;
-    selectDisease(firstNo); return;
-  }
+  if(checkedArr.length>0){ let firstNo=checkedArr[0]; let d=all.find(x=>x.no==firstNo); document.getElementById('diagResult').innerHTML=`<h4>Selected Disease:</h4><div class="suggest" onclick="selectDisease(${d.no})"><b>${d.no}. ${d.name}</b><br>Week 1: ${d.w1}</div>`; selectDisease(firstNo); return; }
   if(fullText.trim().length<3){alert('Please Enter History or Select Disease');return;}
   let scores={};
   for(let k in keywordMap){ if(fullText.includes(k)){ let dno=keywordMap[k]; scores[dno]=(scores[dno]||0)+1; } }
@@ -346,7 +319,7 @@ function selectDisease(no){ let s=document.getElementById('disease'); s.value=no
 function render(){ let s=document.getElementById('disease'); s.innerHTML=''; all.forEach(d=>{let o=document.createElement('option'); o.text=d.no+'. '+d.name; o.value=d.no; s.appendChild(o)}); load(); }
 function searchDisease(){ let q=document.getElementById('search').value.toLowerCase(); let s=document.getElementById('disease'); s.innerHTML=''; let f=all.filter(d=>d.name.toLowerCase().includes(q)); if(f.length==0) f=all; f.forEach(d=>{let o=document.createElement('option'); o.text=d.no+'. '+d.name; o.value=d.no; s.appendChild(o)}); load(); }
 function load(){ let v=document.getElementById('disease').value; let d=all.find(x=>x.no==v); if(!d) return; document.getElementById('therapy').innerHTML=`<div class="week"><b>WEEK 1 DETOX (Day 1-7)</b><br>${d.w1}</div><div class="week"><b>WEEK 2 STRENGTH (Day 8-14)</b><br>${d.w2}</div><div class="week"><b>WEEK 3 TREATMENT (Day 15-21)</b><br>${d.w3}</div>`; }
-function addNew(){ let n=document.getElementById('nName').value; let w1=document.getElementById('nW1').value; let w2=document.getElementById('nW2').value; let w3=document.getElementById('nW3').value; if(!n||!w1) return alert('Disease and Week 1 Required'); let obj={no:all.length+1,name:n,w1:w1,w2:w2,w3:w3}; saved.push(obj); localStorage.setItem('resetDiseases',JSON.stringify(saved)); all.push(obj); render(); renderSymBox(all); alert('Added No. '+obj.no); }
+function addNew(){ let n=document.getElementById('nName').value; let w1=document.getElementById('nW1').value; let w2=document.getElementById('nW2').value; let w3=document.getElementById('nW3').value; if(!n||!w1) return alert('Disease and Week 1 Required'); let obj={no:all.length+1,name:n,w1:w1,w2:w2,w3:w3}; saved.push(obj); localStorage.setItem('resetDiseases',JSON.stringify(saved)); all.push(obj); render(); alert('Added No. '+obj.no); }
 let lastTxt='';
 function saveRx(){
   let name=document.getElementById('pname').value||'Patient'; let age=document.getElementById('page').value||''; let phone=document.getElementById('pphone').value||''; let city=document.getElementById('pcity').value||'';
